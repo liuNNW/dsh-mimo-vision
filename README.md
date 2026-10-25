@@ -84,15 +84,38 @@ dsh plugin --profile desktop add /绝对路径/dsh-mimo-vision
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| **模型名称** | `mimo-v2.5-pro` | 自由文本，不锁白名单；「测试连接」成功后可从候选里点选实际可用 id |
+| **模型名称** | `mimo-v2.6-pro` | 自由文本，不锁白名单；「测试连接」成功后可从候选里点选实际可用 id |
 | **模型密钥** | 空 | 只写进凭据，不落配置文件；留空保存＝保持当前密钥 |
 | 密钥引用名 | `MIMO_VISION_API_KEY` | 已有别的引用（如 `XIAOMI_API_KEY`）时改这里即可复用，无需重贴密钥 |
 | 接口地址 | `https://api.xiaomimimo.com/v1` | 按量付费与 Token 套餐使用不同地址 |
-| 最大输出 tokens | `2048` | 64–65536 |
+| 最大输出 tokens | `8192` | 64–65536。**是上限不是计费**，调高不增加花费 |
 | 温度 | `0.3` | 0–2 |
 | **默认提示词** | 中文描述提示 | 发送时未写提示词时用它描述图片 |
 | 系统提示词 | 内置 | 留空使用内置的 MiMo 图片分析人格 |
 | 发送时自动识别 | 开 | 关闭后按原生方式发送图片，保留原生提示 |
+| **启用推理（思维链）** | **关** | 见下方「为什么默认关闭推理」 |
+
+### 为什么默认关闭推理
+
+`mimo-v2.6` 是**推理模型**：它会先产出一段独立的 `reasoning_content`，而这份推理
+和正文**共用同一个 `max_completion_tokens` 预算**。描述一张图并不需要思维链，
+开着推理只会让预算大量烧在推理上，副作用很直接：
+
+- 正文被截断 —— 描述只覆盖图片一角，但看起来像完整结果；
+- 正文整段为空 —— 接口仍回 HTTP 200，只在 `finish_reason` 上留下 `length`。
+
+同一张高密度截图实测：
+
+| 推理 | 耗时 | 推理 token | 正文 |
+|---|---|---|---|
+| 开启 | 33s | 766 | 被截断 |
+| 关闭 | 13s | 0 | 完整 |
+
+所以默认关闭。需要模型「解释判断过程」时再打开。
+
+**注意**：即使关着推理，预算仍可能不够（比如极密的图 + 很小的「最大输出 tokens」）。
+插件会自动重试一次（先关推理，已关则预算翻倍），仍截断时会在结果里显式标注
+「未覆盖图片全部内容」，不会把残缺描述当成完整事实。
 
 ### 配置文件在哪
 
@@ -131,16 +154,26 @@ dsh plugin --profile desktop add /绝对路径/dsh-mimo-vision
         └─ 以「空图片列表」调用原始 sendSession（纯文本，不触发图片闸门）
 [宿主] agent/pre-step waterfall
         ├─ 逐张调 MiMo（进程内 fetch）
+        │    ├─ 显式下发 thinking 开关
+        │    ├─ 读 finish_reason → truncated?
+        │    └─ 截断则自动重试一次（关推理 / 预算翻倍）
         └─ 把结果作为 source.kind==='plugin:<包名>' 的用户消息插到已认领消息之后
+           （截断时附加「未覆盖全部内容」警告）
 [设置页] 自建表单 → POST ./mimo-vision/api/{fields,status,save,test} → 宿主
 ```
 
-### 三个设计决定
+### 四个设计决定
 
 **为什么必须在客户端剔除图片？**
 宿主 `api-session-controller` 在受理 prompt 时就会按当前模型的 `inputModalities`
 拒绝带图请求（`session/attachment-invalid` / `MODEL_DOES_NOT_SUPPORT_IMAGES`），
 这一步发生在**任何插件事件之前**，宿主侧无法事后补救。
+
+**为什么必须显式关闭推理？**
+`mimo-v2.6` 的推理 token 与正文共用 `max_completion_tokens`。不关推理时预算容易被
+推理吃光，`finish_reason` 变成 `length` 而接口仍回 200 —— 只看 HTTP 状态码发现不了。
+所以插件主动下发 `thinking: {type:'disabled'}`，并读取 `finish_reason` 兜底。
+详见上面「为什么默认关闭推理」。
 
 **为什么客户端 ↔ 宿主走同源 HTTP，而不是 Remote / `configForms`？**
 0.2.x 的客户端只挂载编译期生成的 Remote 清单，运行时注册的 `TypertRemoteService`
@@ -185,11 +218,15 @@ mimo-vision-plugin/
     ├── index.js           # 宿主半：HTTP 面 + 全局工具 + pre-step 注入 + 旧配置迁移
     ├── client.js          # 浏览器半：设置页双座位 + 发送拦截
     ├── config.js          # 字段表/默认值与共享常量（宿主与浏览器共用）
-    └── mimo.js            # MiMo HTTP 客户端（含错误映射与密钥脱敏）
+    └── mimo.js            # MiMo HTTP 客户端（推理开关 / 截断重试 / 错误映射 / 密钥脱敏）
 ```
 
 ## 📌 版本历史
 
+- **0.3.1** — 修复 MiMo v2.6「有返回但内容不对」：v2.6 是推理模型，推理 token 会
+  吃光 `max_completion_tokens` 预算导致正文截断或整段为空，而接口仍回 HTTP 200。
+  现在显式下发 `thinking` 开关（默认关闭）、读取 `finish_reason`、截断自动重试一次，
+  并把截断状态显式传给模型。另修正默认模型（`mimo-v2.5-pro` 已下线）与默认预算。
 - **0.3.0** — 改成**可安装的 bundle 插件**（与 `dsh-better-sidebar` 同形态），删除
   `install.mjs` 与四套旧自检脚本；修掉内核 0.2.x 升级后的全部不兼容点
   （`configForms` 消失、`plugins.item` → `plugins.bundle.config`、发送拦截私有方法被删、
