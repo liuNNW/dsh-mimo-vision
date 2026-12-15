@@ -6,6 +6,9 @@
 
 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）具备**图片识别能力**：对接小米 [MiMo](https://platform.xiaomimimo.com) 模型，发送带图片的消息时自动调用 MiMo 识别，结果作为上下文注入对话 —— 主模型即使不支持图片输入，也能围绕图片内容正常回复。
 
+> **兼容版本**：本版（0.4.0）要求 **DSH `^0.3.0-rc.2`**（0.3.x 线，声明在 `engines.dsh`）。
+> 仍在使用 0.2.x 的用户请留在 0.3.1。
+
 > **一条命令安装**
 >
 > ```bash
@@ -198,8 +201,10 @@ node -e "import('<包目录>/lib/index.js').then(m=>console.log(m.name,m.inject)
 node --check <包目录>/lib/client.js
 
 # 装好之后：宿主 HTTP 面
-curl -X POST http://127.0.0.1:19387/mimo-vision/api/status \
-     -H 'content-type: application/json' -d '{}'
+# DSH 0.3 起该路由要求登录态；未带 Cookie 的直连请求会得到 401/403，这是预期行为。
+# 在已登录的 DSH 页面控制台执行：
+#   await (await fetch('/mimo-vision/api/status', {
+#     method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json()
 ```
 
 `status` 返回 `configured`、当前配置值与字段表；`test` 会真的拉一次模型列表。
@@ -223,6 +228,11 @@ mimo-vision-plugin/
 
 ## 📌 版本历史
 
+- **0.4.0** — 适配 DSH 0.3.0-rc.2：补 `engines.dsh` 并移除过期的 `@deepseek-ai/dsh-*` peer
+  依赖（此前整个 bundle 因 `incompatible-version` 被跳过）；客户端发送拦截从
+  `serializeDraftImages`/`releaseDraftImage(s)` 迁移到 `serializeDraftAttachments`/
+  `resolveDraftAttachments`/`releaseDraftAttachment`，并转发 `sendSession` 的 `accept`
+  参数；混发时保留文件附件；HTTP 面显式要求登录态、客户端 fetch 带同源 Cookie。
 - **0.3.1** — 修复 MiMo v2.6「有返回但内容不对」：v2.6 是推理模型，推理 token 会
   吃光 `max_completion_tokens` 预算导致正文截断或整段为空，而接口仍回 HTTP 200。
   现在显式下发 `thinking` 开关（默认关闭）、读取 `finish_reason`、截断自动重试一次，

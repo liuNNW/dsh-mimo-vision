@@ -1,5 +1,45 @@
 # 变更记录
 
+## 0.4.0
+
+**适配 DSH 0.3.0-rc.2**（上一份兼容基线为 0.2.1-rc.2）。
+
+### 修复
+
+- **版本门槛过期，整个 bundle 被跳过**：此前只有 `peerDependencies` 指向
+  `@deepseek-ai/dsh-* ^0.2.0-rc.2`，且没有 `engines.dsh`，DSH 0.3.0-rc.2 据此判定
+  `incompatible-version`，`rows` 为空。现在声明 `engines.dsh: "^0.3.0-rc.2"`；
+  宿主半本来就不 import 任何 `@deepseek-ai/*`，那些旧 peer 依赖（包括
+  `@deepseek-ai/cordis ~4.0.5`，当前是 4.2.0）已全部删除。
+- **客户端发送拦截静默失效**：DSH 0.3.x 的会话草稿附件 API 改了名字：
+  - `serializeDraftImages(ids)` → `serializeDraftAttachments(ids)`，返回
+    `{ attachments: SubmitAttachment[] }`（图片项为 `{type:'image', mediaType, data, name?}`）
+  - `releaseDraftImage(id)` / `releaseDraftImages(attachments)` → `releaseDraftAttachment(id)`
+  - `sendSession(session, text, attachmentIds, mode, signal, accept?)` 新增第 6 个 `accept` 回调
+  - 区分图片与文件要用 `resolveDraftAttachments(ids)`（`kind: 'image' | 'file'`）
+
+  旧代码先 `typeof this.serializeDraftImages !== 'function'` 再回退原生流程，因此
+  0.3.x 上**不报错，只是不再自动识别图片**。现已改为能力探测 + 当前 API 优先，
+  旧 API 仅作防御性回退。
+- **混发图片与文件**：只把图片 id 交给 `serializeDraftAttachments` 和 MiMo，
+  文件 id 原样留在原始 `sendSession` 中，不会被吞掉。
+- **`accept` 回调丢失**：wrapper 现在转发 `...rest`，否则输入框不会在 Host 接受时结算。
+- **草稿释放**：发送成功后才释放图片草稿（失败保留以便重试），并改用
+  `releaseDraftAttachment(id)`。
+- **WebServer 路由默认认证**：0.3 起 `webServer.register` 默认 `auth: 'required'`；
+  路由显式声明认证，客户端 `fetch` 补 `credentials: 'same-origin'` 随同源 Cookie 发送。
+  未登录的直连请求现在会得到 401/403，这是预期行为。
+
+### 其他
+
+- `dsh.client.inject` 追加 `@deepseek-ai/dsh-client-ui-conversation`，保证会话服务所在
+  包先到达；`settings.section` 与 `plugins.bundle.config` 两个座位、`ctx.tools.register`、
+  `agent/pre-step`、`credentials` 等接口已逐一核对仍与 0.3.0-rc.2 匹配。
+- 客户端只用 React 19 下的稳定 API（`createElement` / `useState` / `useEffect` /
+  `useReducer` / `useRef`），无需改动。
+- **兼容范围**：本版声明支持 `^0.3.0-rc.2`（0.3.x）；不再声明 0.2.x。
+  旧客户端 API 分支仅用于同一 0.3 线内的防御性回退。
+
 ## 0.3.1
 
 **修复 MiMo v2.6 调用「有返回但内容不对」的问题。**
