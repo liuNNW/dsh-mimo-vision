@@ -1,5 +1,35 @@
 # 变更记录
 
+## 0.4.1
+
+**修复「发图了但 MiMo 没被调用」的两类漏网路径。**
+
+### 根因
+
+- **斜杠命令带图绕过发送拦截**：`/plan <文字>` 这类支持附件的命令由命令处理器
+  直接把图片放进 Agent inbox（`agent.steer`），根本不经过
+  `conversation.sendSession`。浏览器半的包装看不到这条路径，图片被原样送进模型
+  （文本模型只看到「图片不可用」占位），表现就是「插件没生效」。
+  普通消息发送正常，DSH 0.3.0-rc.4 下实测 `prepare` 与注入都正常。
+
+### 修复
+
+- **宿主侧兜底（核心修复）**：`agent/pre-step` 现在会检查本步骤新认领的用户消息；
+  发现直接携带的 `image` 附件时，通过 `ctx.attachments.readImage()` 读取字节，
+  调 MiMo 识别并注入同样的「MiMo 视觉识别结果」提示。覆盖 `/plan` 带图以及
+  其他绕开 `sendSession` 直接进入 inbox 的图片；`autoConvertImages` 关闭时不接管。
+- **客户端启动状态兜底**：若插件启动时的 `status` 拉取失败（`ready=false`），
+  发送带图消息时会在拦截内部重新拉取一次，不再永久跳过。
+- **服务重建兜底**：客户端用 `ctx.inject(['conversation'], ...)` 在 conversation
+  服务晚到或重建时重新安装 `sendSession` 包装；原来的 300ms 定时重试保留。
+
+### 验证
+
+- 普通发图（DSH 0.3.0-rc.4）：`/mimo-vision/api/prepare` 返回 `ok`，会话日志出现
+  `source.kind = "plugin:mimo-vision"` 的识别结果注入，模型据此回答图片内容。
+- `/plan` 带图失败样本已定位到 `command/run → agent/inbox/spliced(image)`；
+  宿主兜底通过单测（读取附件字节 → MiMo → 注入）。
+
 ## 0.4.0
 
 **适配 DSH 0.3.0-rc.2**（上一份兼容基线为 0.2.1-rc.2）。

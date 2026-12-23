@@ -6,7 +6,7 @@
 
 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）具备**图片识别能力**：对接小米 [MiMo](https://platform.xiaomimimo.com) 模型，发送带图片的消息时自动调用 MiMo 识别，结果作为上下文注入对话 —— 主模型即使不支持图片输入，也能围绕图片内容正常回复。
 
-> **兼容版本**：本版（0.4.0）要求 **DSH `^0.3.0-rc.2`**（0.3.x 线，声明在 `engines.dsh`）。
+> **兼容版本**：本版（0.4.1）要求 **DSH `^0.3.0-rc.2`**（0.3.x 线，声明在 `engines.dsh`）。
 > 仍在使用 0.2.x 的用户请留在 0.3.1。
 
 > **一条命令安装**
@@ -20,7 +20,8 @@
 
 ## ✨ 功能
 
-- 🖼️ **发送即识别**：粘贴/上传图片后发送，自动调用 MiMo 识别，结果注入上下文
+- 🖼️ **发送即识别**：粘贴/上传图片后发送，自动调用 MiMo 识别，结果注入上下文；
+  `/plan` 等支持附件的斜杠命令带图同样生效
 - ⚙️ **原生设置页**：`设置 → MiMo 视觉`；同一张表单也出现在
   `设置 → 插件 → dsh-mimo-vision` 的 bundle 配置区
 - 🔑 **密钥不落配置**：模型密钥写进部署凭据（`<DSH_HOME>/.credentials.yaml`），
@@ -228,6 +229,10 @@ mimo-vision-plugin/
 
 ## 📌 版本历史
 
+- **0.4.1** — 修复 `/plan` 等**斜杠命令带图绕过 `sendSession`** 导致「插件没生效」：
+  宿主 `agent/pre-step` 增加兜底，直接从本步骤认领消息的图片附件读取并调 MiMo 识别；
+  客户端补上启动状态失败时的发送前重拉、以及 conversation 服务重建时通过
+  `ctx.inject` 自动重装拦截包装。
 - **0.4.0** — 适配 DSH 0.3.0-rc.2：补 `engines.dsh` 并移除过期的 `@deepseek-ai/dsh-*` peer
   依赖（此前整个 bundle 因 `incompatible-version` 被跳过）；客户端发送拦截从
   `serializeDraftImages`/`releaseDraftImage(s)` 迁移到 `serializeDraftAttachments`/
