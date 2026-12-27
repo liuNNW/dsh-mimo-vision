@@ -6,8 +6,8 @@
 
 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）具备**图片识别能力**：对接小米 [MiMo](https://platform.xiaomimimo.com) 模型，发送带图片的消息时自动调用 MiMo 识别，结果作为上下文注入对话 —— 主模型即使不支持图片输入，也能围绕图片内容正常回复。
 
-> **兼容版本**：本版（0.4.1）要求 **DSH `^0.3.0-rc.2`**（0.3.x 线，声明在 `engines.dsh`）。
-> 仍在使用 0.2.x 的用户请留在 0.3.1。
+> **兼容版本**：本版（0.5.0）要求 **DSH `^0.4.0-rc.1`**（0.4.x 线，声明在 `engines.dsh`）。
+> 仍在使用 0.3.x 的用户请留在 0.4.1。
 
 > **一条命令安装**
 >
@@ -229,6 +229,10 @@ mimo-vision-plugin/
 
 ## 📌 版本历史
 
+- **0.5.0** — 适配 DSH 0.4.0-rc.1：`engines.dsh` 更新到 `^0.4.0-rc.1`；按
+  `cordis-std-timer` 指南把客户端重试用的 timer 服务键迁移到 `std:timer`。
+  核对 `agent/pre-step`、附件读取、工具注册、WebServer 路由、设置/插件配置 slot 与
+  会话草稿附件 API，均无需改动。
 - **0.4.1** — 修复 `/plan` 等**斜杠命令带图绕过 `sendSession`** 导致「插件没生效」：
   宿主 `agent/pre-step` 增加兜底，直接从本步骤认领消息的图片附件读取并调 MiMo 识别；
   客户端补上启动状态失败时的发送前重拉、以及 conversation 服务重建时通过

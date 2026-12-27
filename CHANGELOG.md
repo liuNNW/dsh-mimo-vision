@@ -1,5 +1,31 @@
 # 变更记录
 
+## 0.5.0
+
+**适配 DSH 0.4.0-rc.1。**
+
+### 修复
+
+- **重新被版本门槛拒绝**：`engines.dsh` 仍为 `^0.3.0-rc.2`，DSH 0.4.0-rc.1 据此
+  判定 `incompatible-version`，bundle 再次被跳过（`rows: []`）。现改为
+  `engines.dsh: "^0.4.0-rc.1"`（运行版本作为下界）；0.3.x 用户请留在 0.4.1。
+- **timer 服务迁移**：DSH 0.4 按 `v0.4.0-alpha.2/cordis-std-timer` 把服务键从 `timer`
+  改为 `std:timer`。客户端发送拦截的重试分支改用 `ctx.get('std:timer')`；服务
+  缺失时仍保留全局 `setInterval` 兜底。
+
+### 升级指南核对（0.3.0-rc.4 → 0.4.0-rc.1）
+
+- 实际影响：`v0.4.0-alpha.2/cordis-std-timer`（已修复）。
+- `v0.4.0-alpha.3/llm-type-map-declarations`：仅 TypeScript 类型合并位置变化，运行时
+  消息来源不变；本插件为 JS，不受影响。
+- 其余 `v0.4.0-alpha.1` / `-alpha.2` / `v0.3.0-rc.4` 条目均不涉及本插件的 surface
+  （无 agentCarrier、无关联服务键、无 agent 创建、无 request-error、无工具注册表
+  选择器、无工作区/子代理/压缩/CUA 相关调用）。
+- 运行期核对：`agent/pre-step`、`attachments.readImage`、`tools.register`、
+  `webServer.register`（含 `auth: 'required'`）、客户端 `conversation` 草稿附件 API、
+  `settings.section` / `plugins.bundle.config` 两个 slot、`window.__ModuleLoader__.load`
+  均与 0.4.0-rc.1 兼容。
+
 ## 0.4.1
 
 **修复「发图了但 MiMo 没被调用」的两类漏网路径。**
